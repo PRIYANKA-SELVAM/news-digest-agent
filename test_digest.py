@@ -1,0 +1,119 @@
+import json
+import unittest
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+import digest
+
+
+NOW = datetime(2026, 12, 26, 16, tzinfo=timezone.utc)
+
+
+def story(title, hours_ago, url):
+    return digest.Story(title, url, "Test feed", NOW - timedelta(hours=hours_ago), "")
+
+
+class FeedTests(unittest.TestCase):
+    def test_rss_resolves_relative_link_and_cleans_description(self):
+        rss = b"""<rss version="2.0"><channel><title>Example</title>
+          <item><title>New hardware</title><link>/hardware</link>
+          <pubDate>Sat, 26 Dec 2026 08:00:00 -0500</pubDate>
+          <description><![CDATA[<p>A <b>new</b> chip</p>]]></description></item>
+          <item><title>Undated</title><link>/undated</link></item>
+        </channel></rss>"""
+        (item,) = digest.parse_feed(rss, "https://example.com/rss", "Example RSS")
+        self.assertEqual(item.url, "https://example.com/hardware")
+        self.assertEqual(item.published, NOW - timedelta(hours=3))
+        self.assertEqual(item.excerpt, "A new chip")
+
+    def test_atom_prefers_published_date_and_uses_alternate_link(self):
+        atom = b"""<feed xmlns="http://www.w3.org/2005/Atom"><title>Example</title>
+          <entry><title>AI research</title><link rel="self" href="/entry" />
+          <link rel="alternate" href="/article" />
+          <published>2026-12-26T13:00:00Z</published>
+          <updated>2026-12-26T15:00:00Z</updated>
+          <summary type="text">A model with size &lt; 1 GB</summary></entry>
+        </feed>"""
+        (item,) = digest.parse_feed(atom, "https://example.com/atom", "Example Atom")
+        self.assertEqual(item.url, "https://example.com/article")
+        self.assertEqual(item.published, NOW - timedelta(hours=3))
+        self.assertEqual(item.excerpt, "A model with size < 1 GB")
+
+    def test_candidate_selection_keeps_newest_unique_stories_in_window(self):
+        newest = story("New chip", 1, "https://example.com/chip#section")
+        other = story("Research release", 4, "https://example.com/research")
+        candidates = digest.recent_candidates(
+            [
+                story("Expired", 25, "https://example.com/expired"),
+                story("Future", -1, "https://example.com/future"),
+                story("new chip", 2, "https://other.example.com/chip"),
+                story("Different title", 3, "https://example.com/chip"),
+                other,
+                newest,
+            ],
+            NOW,
+        )
+        self.assertEqual(candidates, [newest, other])
+
+
+class DecisionTests(unittest.TestCase):
+    def setUp(self):
+        self.stories = [
+            story("Newest", 1, "https://example.com/new"),
+            story("Model release", 2, "https://example.com/model"),
+        ]
+
+    @patch("digest.urlopen")
+    def test_model_selects_and_groups_instead_of_echoing_feed_order(self, open_url):
+        selection = [{"topic": "AI releases", "stories": [
+            {"id": 2, "sentences": ["A model was released", "It can run on a laptop"]}
+        ]}]
+        response = {
+            "candidates": [{
+                "finishReason": "STOP",
+                "content": {"parts": [{"text": json.dumps(selection)}]},
+            }]
+        }
+        open_url.return_value = BytesIO(json.dumps(response).encode())
+        result = digest.make_digest(self.stories, ["AI"], NOW, "test-key")
+        self.assertIn("## AI releases", result)
+        self.assertIn("[Model release](<https://example.com/model>)", result)
+        self.assertIn("A model was released  \n  It can run on a laptop", result)
+        self.assertNotIn("Newest", result)
+        request = open_url.call_args.args[0]
+        self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
+        data = json.loads(request.data)
+        self.assertNotIn("tools", data)
+        self.assertNotIn("test-key", request.full_url)
+        self.assertNotIn(b"test-key", request.data)
+
+    @patch("digest.call_model")
+    def test_unknown_model_story_falls_back_to_original_headlines(self, call_model):
+        call_model.return_value = [{"topic": "AI", "stories": [
+            {"id": 3, "sentences": ["First", "Second"]}
+        ]}]
+        with self.assertLogs(level="WARNING"):
+            result = digest.make_digest(self.stories, ["AI"], NOW, "test-key")
+        self.assertIn("Headlines only", result)
+        self.assertLess(result.index("Newest"), result.index("Model release"))
+
+    @patch("digest.urlopen")
+    def test_model_quota_failure_does_not_expose_error_details(self, open_url):
+        open_url.side_effect = HTTPError("https://example.com", 429, "private detail", {}, None)
+        with self.assertLogs(level="WARNING") as logs:
+            result = digest.make_digest(self.stories, ["AI"], NOW, "test-key")
+        self.assertIn("Headlines only", result)
+        self.assertIn("HTTP 429", logs.output[0])
+        self.assertNotIn("private detail", logs.output[0])
+
+    @patch("digest.call_model")
+    def test_dry_run_never_calls_model_even_with_key(self, call_model):
+        result = digest.make_digest(self.stories, ["AI"], NOW, "test-key", dry_run=True)
+        self.assertIn("Dry run: headlines only", result)
+        call_model.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
