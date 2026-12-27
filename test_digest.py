@@ -101,6 +101,26 @@ class DecisionTests(unittest.TestCase):
         self.assertIn("Headlines only", result)
         self.assertLess(result.index("Newest"), result.index("Model release"))
 
+    def test_long_or_empty_model_text_is_trimmed_instead_of_rejected(self):
+        long_sentence = "A model was released and it matters a lot. " * 10
+        groups = digest.select_groups([{"topic": "AI " * 40, "stories": [
+            {"id": 2, "sentences": [long_sentence, "  "]},
+            {"id": 2, "sentences": ["Duplicate", "Skipped"]},
+        ]}], self.stories)
+        ((topic, ((item, texts),)),) = groups
+        self.assertLessEqual(len(topic), 81)
+        self.assertEqual(item.title, "Model release")
+        self.assertEqual(len(texts), 1)
+        self.assertLessEqual(len(texts[0]), 261)
+        self.assertTrue(texts[0].endswith("…"))
+
+    @patch("digest.call_model")
+    def test_rejection_warning_explains_the_reason(self, call_model):
+        call_model.return_value = [{"topic": "AI", "stories": [{"id": 9, "sentences": ["x"]}]}]
+        with self.assertLogs(level="WARNING") as logs:
+            digest.make_digest(self.stories, ["AI"], NOW, "test-key")
+        self.assertIn("unknown story ID 9 (valid IDs are 1-2)", logs.output[0])
+
     @patch("digest.urlopen")
     def test_model_quota_failure_does_not_expose_error_details(self, open_url):
         open_url.side_effect = HTTPError("https://example.com", 429, "private detail", {}, None)
