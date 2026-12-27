@@ -264,15 +264,58 @@ PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{title}</title>
 <style>
-body {{ font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1f2328; }}
-h1 {{ font-size: 1.7rem; }} h2 {{ margin-top: 2rem; border-bottom: 1px solid #d0d7de; }}
-li {{ margin-bottom: 0.9rem; }} .source, .note {{ color: #59636e; }} a {{ color: #0969da; }}
+:root {{
+  --bg: #f6f4ff; --card: #ffffff; --text: #1d1b2f; --muted: #5d5a75; --line: #e4e0f5;
+  --accent: #6d3df5; --accent-2: #ff5f8f; --accent-3: #12b5cb; --chip: #efeaff; --shadow: 0 8px 24px rgba(54, 32, 140, 0.08);
+}}
+@media (prefers-color-scheme: dark) {{
+  :root {{
+    --bg: #12111c; --card: #1c1a2b; --text: #eeeaff; --muted: #a9a4c7; --line: #2d2a44;
+    --accent: #a98bff; --accent-2: #ff7fa6; --accent-3: #4fd8ea; --chip: #2a2545; --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }}
+}}
+* {{ box-sizing: border-box; }}
+body {{ margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
+.hero {{ background: linear-gradient(135deg, #5b2bea 0%, #a43ce0 50%, #ff5f8f 100%); color: #fff; padding: 2.75rem 1.25rem 4.5rem; }}
+.hero-inner, main {{ max-width: 48rem; margin: 0 auto; }}
+.eyebrow {{ text-transform: uppercase; letter-spacing: .14em; font-size: .78rem; font-weight: 700; opacity: .85; margin: 0; }}
+.hero h1 {{ font-size: clamp(1.8rem, 5vw, 2.6rem); line-height: 1.15; margin: .4rem 0 .6rem; letter-spacing: -.02em; }}
+.hero p {{ margin: 0; opacity: .92; }}
+.hero a {{ color: #fff; font-weight: 600; }}
+main {{ padding: 0 1rem 3rem; margin-top: -2.75rem; }}
+.note {{ background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent-3);
+  border-radius: 12px; padding: .8rem 1rem; color: var(--muted); box-shadow: var(--shadow); margin: 0 0 1.5rem; }}
+.theme {{ margin: 0 0 2rem; }}
+.theme h2 {{ display: inline-block; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; margin: 1rem 0 .9rem;
+  padding: .35rem .8rem; border-radius: 999px; color: #fff; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }}
+.stories {{ list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }}
+.card {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.25rem 1.35rem;
+  box-shadow: var(--shadow); border-top: 4px solid var(--accent); }}
+.theme:nth-of-type(3n+2) .card {{ border-top-color: var(--accent-2); }}
+.theme:nth-of-type(3n) .card {{ border-top-color: var(--accent-3); }}
+.meta {{ display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; font-size: .8rem; color: var(--muted); margin-bottom: .5rem; }}
+.num {{ font-weight: 800; color: var(--accent); }}
+.chip {{ background: var(--chip); color: var(--text); border-radius: 999px; padding: .15rem .6rem; font-weight: 600; }}
+.card h3 {{ font-size: 1.15rem; line-height: 1.35; margin: 0 0 .5rem; }}
+.card p {{ margin: 0 0 1rem; color: var(--muted); }}
+.read {{ display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .9rem; text-decoration: none;
+  color: var(--accent); border: 1.5px solid var(--accent); border-radius: 999px; padding: .4rem .95rem; }}
+.read:hover, .read:focus-visible {{ background: var(--accent); color: var(--card); }}
+.days {{ list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }}
+.days a {{ display: flex; justify-content: space-between; align-items: center; text-decoration: none; color: var(--text);
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem; box-shadow: var(--shadow); font-weight: 600; }}
+.days a span {{ color: var(--accent); }}
+.days a:hover, .days a:focus-visible {{ border-color: var(--accent); }}
+footer {{ text-align: center; color: var(--muted); font-size: .8rem; padding: 0 1rem 2rem; }}
 </style>
 </head>
 <body>
 {body}
+<footer>Made by the news digest agent: fetch, AI decides, publish.</footer>
 </body>
 </html>
 """
@@ -283,59 +326,99 @@ def page(title, body_lines):
     return PAGE.format(title=escape(title), body="\n".join(body_lines))
 
 
-def story_link(story):
+def long_date(day):
+    return f"{day:%A, %B} {day.day}, {day.year}"
+
+
+def hero(eyebrow, heading, detail):
+    return [
+        '<header class="hero"><div class="hero-inner">',
+        f'<p class="eyebrow">{escape(eyebrow)}</p>',
+        f"<h1>{escape(heading)}</h1>",
+        f"<p>{detail}</p>",
+        "</div></header>",
+    ]
+
+
+def brief_summary(text, limit=240):
+    if not text:
+        return "The feed didn't include a summary. Open the article for details."
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    for count in (2, 1):
+        summary = " ".join(sentences[:count])
+        if len(summary) <= limit:
+            return summary
+    return summary[:limit].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
+
+
+def story_card(number, story, summary):
     url = escape(quote(story.url, safe=":/?#[]@!$&'()*+,;=%"))
-    return (
-        f'<a href="{url}">{escape(story.title)}</a> '
-        f'<span class="source">({escape(story.source)})</span>'
-    )
+    return "\n".join([
+        '<li class="card">',
+        f'<div class="meta"><span class="num">{number:02d}</span>'
+        f'<span class="chip">{escape(story.source)}</span></div>',
+        f"<h3>{escape(story.title)}</h3>",
+        f"<p>{escape(summary)}</p>",
+        f'<a class="read" href="{url}" target="_blank" rel="noopener noreferrer">Read full article →</a>',
+        "</li>",
+    ])
 
 
 def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False):
     title = f"News digest - {as_of.date()}"
-    lines = [f"<h1>{escape(title)}</h1>", '<p><a href="index.html">All digests</a></p>']
+    lines = hero(
+        "AI + tech daily digest",
+        long_date(as_of),
+        f'{len(stories)} fresh stories scanned · <a href="index.html">Past digests</a>',
+    )
+    lines.append("<main>")
     if not stories:
         lines.append('<p class="note">No dated stories were found in the last 24 hours.</p>')
-        return page(title, lines)
+        return page(title, lines + ["</main>"])
 
     groups = None
     if dry_run:
-        note = "Dry run: headlines only. No model call was made."
+        note = "Dry run: latest headlines with feed summaries. No model call was made."
     elif not api_key:
-        note = "Headlines only: GEMINI_API_KEY is not configured."
+        note = "Latest headlines with feed summaries. AI picks turn on once GEMINI_API_KEY is configured."
         logging.warning("GEMINI_API_KEY is not configured; using headlines only")
     else:
         try:
             groups = select_groups(call_model(api_key, topics, stories), stories)
         except ModelError as error:
             logging.warning("%s; using headlines only", error)
-            note = "Headlines only: the AI digest was unavailable."
+            note = "Headlines only: the AI digest was unavailable, so these are the latest feed summaries."
 
     if groups is None:
-        lines.extend([f'<p class="note">{escape(note)}</p>', "<h2>Recent headlines</h2>", "<ul>"])
-        lines.extend(f"<li>{story_link(story)}</li>" for story in stories[:MAX_STORIES])
-        lines.append("</ul>")
+        groups = [("Latest headlines", [(story, [brief_summary(story.excerpt)]) for story in stories[:MAX_STORIES]])]
+        lines.append(f'<p class="note">{escape(note)}</p>')
     elif not groups:
         lines.append('<p class="note">The AI did not select any stories for the configured topics.</p>')
-    else:
-        for topic, picks in groups:
-            lines.extend([f"<h2>{escape(topic)}</h2>", "<ul>"])
-            for story, sentences in picks:
-                summary = "<br>".join(escape(sentence) for sentence in sentences)
-                lines.append(f"<li>{story_link(story)}<br>{summary}</li>")
-            lines.append("</ul>")
+
+    number = 0
+    for topic, picks in groups:
+        lines.extend(['<section class="theme">', f"<h2>{escape(topic)}</h2>", '<ol class="stories">'])
+        for story, sentences in picks:
+            number += 1
+            lines.append(story_card(number, story, " ".join(sentences)))
+        lines.extend(["</ol>", "</section>"])
+    lines.append("</main>")
     return page(title, lines)
 
 
 def build_index(site_dir):
     dates = sorted((path.stem for path in site_dir.glob("*.html") if DAY_PAGE.match(path.name)), reverse=True)
-    lines = ["<h1>AI and tech news digests</h1>"]
+    lines = hero("AI + tech daily digest", "Every digest, newest first", "A fresh briefing on AI and tech every morning.")
+    lines.append("<main>")
     if dates:
-        lines.append("<ul>")
-        lines.extend(f'<li><a href="{date}.html">{date}</a></li>' for date in dates)
+        lines.append('<ul class="days">')
+        for date in dates:
+            label = long_date(datetime.strptime(date, "%Y-%m-%d"))
+            lines.append(f'<li><a href="{date}.html">{escape(label)}<span>Read →</span></a></li>')
         lines.append("</ul>")
     else:
         lines.append('<p class="note">No digests have been published yet.</p>')
+    lines.append("</main>")
     return page("AI and tech news digests", lines)
 
 

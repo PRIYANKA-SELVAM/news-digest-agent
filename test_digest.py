@@ -81,8 +81,8 @@ class DecisionTests(unittest.TestCase):
         open_url.return_value = BytesIO(json.dumps(response).encode())
         result = digest.make_digest(self.stories, ["AI"], NOW, "test-key")
         self.assertIn("<h2>AI releases</h2>", result)
-        self.assertIn('<a href="https://example.com/model">Model release</a>', result)
-        self.assertIn("A model was released<br>It can run on a laptop", result)
+        self.assertIn("<h3>Model release</h3>\n<p>A model was released It can run on a laptop</p>", result)
+        self.assertIn('<a class="read" href="https://example.com/model"', result)
         self.assertNotIn("Newest", result)
         request = open_url.call_args.args[0]
         self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
@@ -113,11 +113,30 @@ class DecisionTests(unittest.TestCase):
     @patch("digest.call_model")
     def test_dry_run_never_calls_model_even_with_key(self, call_model):
         result = digest.make_digest(self.stories, ["AI"], NOW, "test-key", dry_run=True)
-        self.assertIn("Dry run: headlines only", result)
+        self.assertIn("Dry run: latest headlines", result)
         call_model.assert_not_called()
 
 
 class PageTests(unittest.TestCase):
+    def test_fallback_shows_headline_then_feed_summary_then_link(self):
+        item = digest.Story(
+            "Chip news", "https://example.com/chip", "Feed", NOW,
+            "A new chip shipped. It is twice as fast. Prices were not announced.",
+        )
+        with self.assertLogs(level="WARNING"):
+            result = digest.make_digest([item], ["AI"], NOW)
+        self.assertIn(
+            "<h3>Chip news</h3>\n<p>A new chip shipped. It is twice as fast.</p>\n"
+            '<a class="read" href="https://example.com/chip"', result
+        )
+        self.assertNotIn("Prices", result)
+
+    def test_brief_summary_trims_long_text_and_handles_missing_text(self):
+        summary = digest.brief_summary("word " * 100)
+        self.assertLessEqual(len(summary), 241)
+        self.assertTrue(summary.endswith("…"))
+        self.assertIn("didn't include a summary", digest.brief_summary(""))
+
     @patch("digest.call_model")
     def test_feed_and_model_text_is_escaped(self, call_model):
         evil = digest.Story(
