@@ -9,6 +9,8 @@ on:
 permissions:
   actions: read
   contents: write
+  pages: write
+  id-token: write
 
 concurrency: daily-news-digest
 
@@ -17,6 +19,9 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,17 +40,16 @@ jobs:
         run: |
           timestamp="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
           printf 'timestamp=%s\n' "$timestamp" >> "$GITHUB_OUTPUT"
-      - name: Generate Markdown
+      - name: Generate the web pages
         env:
           AS_OF: ${{ steps.run-time.outputs.timestamp }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python digest.py --as-of "$AS_OF"
-      - name: Commit the digest if it changed
+      - name: Save the pages in the repository if they changed
         env:
           AS_OF: ${{ steps.run-time.outputs.timestamp }}
         run: |
-          path="digests/${AS_OF%%T*}.md"
-          git add -- "$path"
+          git add -- site
           if git diff --cached --quiet; then
             echo "The digest is already up to date."
             exit 0
@@ -54,3 +58,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish news digest for ${AS_OF%%T*}"
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - name: Publish to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v5

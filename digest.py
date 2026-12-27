@@ -4,6 +4,7 @@ import logging
 import os
 import re
 from datetime import datetime, timedelta, timezone
+from html import escape
 from html.parser import HTMLParser
 from http.client import HTTPException
 from pathlib import Path
@@ -258,26 +259,50 @@ def select_groups(response, stories):
     return groups
 
 
-def markdown_text(text):
-    return re.sub(r"([\\`*{}\[\]()<>#+!_|~&@:.])", r"\\\1", text)
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+body {{ font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1f2328; }}
+h1 {{ font-size: 1.7rem; }} h2 {{ margin-top: 2rem; border-bottom: 1px solid #d0d7de; }}
+li {{ margin-bottom: 0.9rem; }} .source, .note {{ color: #59636e; }} a {{ color: #0969da; }}
+</style>
+</head>
+<body>
+{body}
+</body>
+</html>
+"""
+DAY_PAGE = re.compile(r"^\d{4}-\d{2}-\d{2}\.html$")
+
+
+def page(title, body_lines):
+    return PAGE.format(title=escape(title), body="\n".join(body_lines))
 
 
 def story_link(story):
-    url = quote(story.url, safe=":/?#[]@!$&'()*+,;=%")
-    return f"[{markdown_text(story.title)}](<{url}>) ({markdown_text(story.source)})"
+    url = escape(quote(story.url, safe=":/?#[]@!$&'()*+,;=%"))
+    return (
+        f'<a href="{url}">{escape(story.title)}</a> '
+        f'<span class="source">({escape(story.source)})</span>'
+    )
 
 
 def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False):
-    lines = [f"# News digest - {as_of.date()}", ""]
+    title = f"News digest - {as_of.date()}"
+    lines = [f"<h1>{escape(title)}</h1>", '<p><a href="index.html">All digests</a></p>']
     if not stories:
-        lines.append("No dated stories were found in the last 24 hours.")
-        return "\n".join(lines) + "\n"
+        lines.append('<p class="note">No dated stories were found in the last 24 hours.</p>')
+        return page(title, lines)
 
     groups = None
     if dry_run:
         note = "Dry run: headlines only. No model call was made."
     elif not api_key:
-        note = "Headlines only: `GEMINI_API_KEY` is not configured."
+        note = "Headlines only: GEMINI_API_KEY is not configured."
         logging.warning("GEMINI_API_KEY is not configured; using headlines only")
     else:
         try:
@@ -287,25 +312,36 @@ def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False):
             note = "Headlines only: the AI digest was unavailable."
 
     if groups is None:
-        lines.extend([note, "", "## Recent headlines", ""])
-        lines.extend(f"- {story_link(story)}" for story in stories[:MAX_STORIES])
+        lines.extend([f'<p class="note">{escape(note)}</p>', "<h2>Recent headlines</h2>", "<ul>"])
+        lines.extend(f"<li>{story_link(story)}</li>" for story in stories[:MAX_STORIES])
+        lines.append("</ul>")
     elif not groups:
-        lines.append("The AI did not select any stories for the configured topics.")
+        lines.append('<p class="note">The AI did not select any stories for the configured topics.</p>')
     else:
         for topic, picks in groups:
-            lines.extend([f"## {markdown_text(topic)}", ""])
+            lines.extend([f"<h2>{escape(topic)}</h2>", "<ul>"])
             for story, sentences in picks:
-                lines.append(f"- {story_link(story)}  ")
-                for index, sentence in enumerate(sentences):
-                    line_break = "  " if index == 0 else ""
-                    lines.append(f"  {markdown_text(sentence)}{line_break}")
-            lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
+                summary = "<br>".join(escape(sentence) for sentence in sentences)
+                lines.append(f"<li>{story_link(story)}<br>{summary}</li>")
+            lines.append("</ul>")
+    return page(title, lines)
+
+
+def build_index(site_dir):
+    dates = sorted((path.stem for path in site_dir.glob("*.html") if DAY_PAGE.match(path.name)), reverse=True)
+    lines = ["<h1>AI and tech news digests</h1>"]
+    if dates:
+        lines.append("<ul>")
+        lines.extend(f'<li><a href="{date}.html">{date}</a></li>' for date in dates)
+        lines.append("</ul>")
+    else:
+        lines.append('<p class="note">No digests have been published yet.</p>')
+    return page("AI and tech news digests", lines)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Generate a daily AI and tech news digest.")
-    parser.add_argument("--dry-run", action="store_true", help="Print headlines without writing or calling AI.")
+    parser.add_argument("--dry-run", action="store_true", help="Print the page without writing files or calling AI.")
     parser.add_argument("--as-of", help="Override the cutoff with a UTC ISO 8601 timestamp.")
     args = parser.parse_args()
     try:
@@ -322,10 +358,12 @@ def main():
         if args.dry_run:
             print(body, end="")
         else:
-            output = Path("digests") / f"{as_of.date()}.md"
-            output.parent.mkdir(exist_ok=True)
+            site = Path("site")
+            site.mkdir(exist_ok=True)
+            output = site / f"{as_of.date()}.html"
             output.write_text(body, encoding="utf-8")
-            print(f"Wrote {output}")
+            (site / "index.html").write_text(build_index(site), encoding="utf-8")
+            print(f"Wrote {output} and {site / 'index.html'}")
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"Error: {error}\n")
 

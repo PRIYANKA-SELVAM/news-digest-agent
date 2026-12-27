@@ -1,7 +1,9 @@
 import json
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -78,9 +80,9 @@ class DecisionTests(unittest.TestCase):
         }
         open_url.return_value = BytesIO(json.dumps(response).encode())
         result = digest.make_digest(self.stories, ["AI"], NOW, "test-key")
-        self.assertIn("## AI releases", result)
-        self.assertIn("[Model release](<https://example.com/model>)", result)
-        self.assertIn("A model was released  \n  It can run on a laptop", result)
+        self.assertIn("<h2>AI releases</h2>", result)
+        self.assertIn('<a href="https://example.com/model">Model release</a>', result)
+        self.assertIn("A model was released<br>It can run on a laptop", result)
         self.assertNotIn("Newest", result)
         request = open_url.call_args.args[0]
         self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
@@ -113,6 +115,32 @@ class DecisionTests(unittest.TestCase):
         result = digest.make_digest(self.stories, ["AI"], NOW, "test-key", dry_run=True)
         self.assertIn("Dry run: headlines only", result)
         call_model.assert_not_called()
+
+
+class PageTests(unittest.TestCase):
+    @patch("digest.call_model")
+    def test_feed_and_model_text_is_escaped(self, call_model):
+        evil = digest.Story(
+            '<script>alert(1)</script>', 'https://example.com/a?x="><b>', "<i>Feed</i>", NOW, ""
+        )
+        call_model.return_value = [{"topic": "<img src=x onerror=alert(1)>", "stories": [
+            {"id": 1, "sentences": ["<script>bad()</script>", 'Says "hi" & leaves']}
+        ]}]
+        result = digest.make_digest([evil], ["AI"], NOW, "test-key")
+        for raw in ("<script>", "<img", "<i>Feed", '"><b>'):
+            self.assertNotIn(raw, result)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", result)
+        self.assertIn("Says &quot;hi&quot; &amp; leaves", result)
+
+    def test_index_lists_dated_pages_newest_first(self):
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder)
+            for name in ("2026-12-25.html", "2026-12-27.html", "index.html", "notes.html"):
+                (site / name).write_text("x")
+            result = digest.build_index(site)
+        self.assertLess(result.index("2026-12-27.html"), result.index("2026-12-25.html"))
+        self.assertNotIn("notes.html", result)
+        self.assertNotIn('href="index.html"', result)
 
 
 if __name__ == "__main__":

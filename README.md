@@ -1,18 +1,23 @@
 # News digest agent
 
-A small Python agent that reads public AI and tech news feeds and publishes a daily Markdown digest. GitHub Actions runs it at **8:00 AM Pacific** (`America/Los_Angeles`), including through daylight saving changes. GitHub may delay the start during busy periods. Nothing needs to run on your Mac.
+A small Python agent that reads public AI and tech news feeds and publishes a daily digest as a web page on GitHub Pages:
+
+**https://priyanka-selvam.github.io/news-digest-agent/**
+
+GitHub Actions runs it at **8:00 AM Pacific** (`America/Los_Angeles`), including through daylight saving changes. GitHub may delay the start during busy periods. Nothing needs to run on your Mac.
 
 ## How it works
 
 1. **Fetch:** Read the public RSS and Atom feeds in [`feeds.json`](feeds.json). Keep up to 40 distinct stories from the last 24 hours. The agent reads feed metadata, not full article pages.
 2. **AI decides:** Send headlines and short feed excerpts to Gemini. It chooses up to eight stories, groups them by theme, and writes two short sentences for each: what happened and why it matters. The code checks the model's picks and uses the original feed links. If the key is missing or the model fails, the digest clearly labels itself as headlines only, with the newest first.
-3. **Publish:** GitHub Actions commits `digests/YYYY-MM-DD.md` to the default branch if it changed. The filename uses the workflow run's original UTC date, so retrying a run updates the same file.
+3. **Publish:** The agent writes today's page to `site/YYYY-MM-DD.html` and rebuilds `site/index.html`, which links to every past digest. GitHub Actions commits the `site/` folder to the default branch so the history is kept, then publishes it with GitHub Pages. The filename uses the workflow run's original UTC date, so retrying a run updates the same page. All feed and AI text is HTML-escaped before it goes on the page.
 
 ## Turn it on
 
 1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey). Use an eligible Free Tier project **without paid billing enabled** if you want to avoid charges. The default model is [`gemini-3.1-flash-lite`](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite); free-tier availability and quota depend on your account and region. Google may use free-tier prompts and outputs to improve its products, so keep the feeds public and never put private data in the configuration.
 2. In this GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `GEMINI_API_KEY`, paste the key into the **Secret** field, and save. Never commit the key. You can skip this step to publish headlines without AI.
-3. Once the workflow is on the default branch, open **Actions → Daily news digest → Run workflow** and select the default branch. After it runs, look for today's file under `digests/`. The workflow must be enabled, and repository rules must allow its `GITHUB_TOKEN` to push digest commits to the default branch. If the push is blocked, the run log will say why.
+3. GitHub Pages must use GitHub Actions as its source. If the site isn't set up yet, open **Settings → Pages**, and under **Build and deployment → Source** choose **GitHub Actions**. You don't need to pick a branch.
+4. Open **Actions → Daily news digest → Run workflow** and select the default branch. When it finishes, the run summary shows the site link, and today's page is listed on the site. The workflow must be enabled, and repository rules must allow its `GITHUB_TOKEN` to push digest commits to the default branch. If the push is blocked, the run log will say why.
 
 ## Make it yours
 
@@ -30,4 +35,4 @@ python digest.py --dry-run
 python -m unittest
 ```
 
-The dry run fetches live feeds and prints Markdown, but it does not call the model, write files, or publish. The tests don't need a key or network access.
+The dry run fetches live feeds and prints today's HTML page, but it does not call the model, write files, or publish. The tests don't need a key or network access.
