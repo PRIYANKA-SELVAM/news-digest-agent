@@ -3,17 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>AI and tech news digests</title>
 <style>
-body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1f2328; }
-h1 { font-size: 1.7rem; } h2 { margin-top: 2rem; border-bottom: 1px solid #d0d7de; }
-li { margin-bottom: 0.9rem; } .source, .note { color: #59636e; } a { color: #0969da; }
+:root {
+  --bg: #f6f4ff; --card: #ffffff; --text: #1d1b2f; --muted: #5d5a75; --line: #e4e0f5;
+  --accent: #6d3df5; --accent-2: #ff5f8f; --accent-3: #12b5cb; --chip: #efeaff; --shadow: 0 8px 24px rgba(54, 32, 140, 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12111c; --card: #1c1a2b; --text: #eeeaff; --muted: #a9a4c7; --line: #2d2a44;
+    --accent: #a98bff; --accent-2: #ff7fa6; --accent-3: #4fd8ea; --chip: #2a2545; --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.hero { background: linear-gradient(135deg, #5b2bea 0%, #a43ce0 50%, #ff5f8f 100%); color: #fff; padding: 2.75rem 1.25rem 4.5rem; }
+.hero-inner, main { max-width: 48rem; margin: 0 auto; }
+.eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: .78rem; font-weight: 700; opacity: .85; margin: 0; }
+.hero h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); line-height: 1.15; margin: .4rem 0 .6rem; letter-spacing: -.02em; }
+.hero p { margin: 0; opacity: .92; }
+.hero a { color: #fff; font-weight: 600; }
+main { padding: 0 1rem 3rem; margin-top: -2.75rem; }
+.note { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent-3);
+  border-radius: 12px; padding: .8rem 1rem; color: var(--muted); box-shadow: var(--shadow); margin: 0 0 1.5rem; }
+.theme { margin: 0 0 2rem; }
+.theme h2 { display: inline-block; font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; margin: 1rem 0 .9rem;
+  padding: .35rem .8rem; border-radius: 999px; color: #fff; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.stories { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.25rem 1.35rem;
+  box-shadow: var(--shadow); border-top: 4px solid var(--accent); }
+.theme:nth-of-type(3n+2) .card { border-top-color: var(--accent-2); }
+.theme:nth-of-type(3n) .card { border-top-color: var(--accent-3); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; font-size: .8rem; color: var(--muted); margin-bottom: .5rem; }
+.num { font-weight: 800; color: var(--accent); }
+.chip { background: var(--chip); color: var(--text); border-radius: 999px; padding: .15rem .6rem; font-weight: 600; }
+.card h3 { font-size: 1.15rem; line-height: 1.35; margin: 0 0 .5rem; }
+.card p { margin: 0 0 1rem; color: var(--muted); }
+.read { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .9rem; text-decoration: none;
+  color: var(--accent); border: 1.5px solid var(--accent); border-radius: 999px; padding: .4rem .95rem; }
+.read:hover, .read:focus-visible { background: var(--accent); color: var(--card); }
+.days { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
+.days a { display: flex; justify-content: space-between; align-items: center; text-decoration: none; color: var(--text);
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem; box-shadow: var(--shadow); font-weight: 600; }
+.days a span { color: var(--accent); }
+.days a:hover, .days a:focus-visible { border-color: var(--accent); }
+footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 0 1rem 2rem; }
 </style>
 </head>
 <body>
-<h1>AI and tech news digests</h1>
-<ul>
-<li><a href="2026-12-27.html">2026-12-27</a></li>
+<header class="hero"><div class="hero-inner">
+<p class="eyebrow">AI + tech daily digest</p>
+<h1>Every digest, newest first</h1>
+<p>A fresh briefing on AI and tech every morning.</p>
+</div></header>
+<main>
+<ul class="days">
+<li><a href="2026-12-27.html">Sunday, December 27, 2026<span>Read →</span></a></li>
 </ul>
+</main>
+<footer>Made by the news digest agent: fetch, AI decides, publish.</footer>
 </body>
 </html>
