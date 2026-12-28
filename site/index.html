@@ -49,6 +49,21 @@ main { padding: 0 1rem 3rem; margin-top: -2.75rem; }
   background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem; box-shadow: var(--shadow); font-weight: 600; }
 .days a span { color: var(--accent); }
 .days a:hover, .days a:focus-visible { border-color: var(--accent); }
+.ai-notice { border-left-color: var(--accent-2); }
+.ai-notice a { color: var(--accent); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin: 0 0 1.5rem; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; box-shadow: var(--shadow); }
+.stat b { display: block; font-size: 1.6rem; line-height: 1.2; color: var(--accent); }
+.stat span { font-size: .8rem; color: var(--muted); }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem 1.3rem; box-shadow: var(--shadow); margin: 0 0 1.25rem; overflow-x: auto; }
+.panel h2, .panel h3 { margin-top: 0; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.badge { display: inline-block; border-radius: 999px; padding: .1rem .55rem; font-size: .75rem; font-weight: 700; margin: 0 .25rem .25rem 0; }
+.pass { background: #d7f5e3; color: #0b6b34; } .fail { background: #ffe0e6; color: #a3123a; } .na { background: var(--chip); color: var(--muted); }
+@media (prefers-color-scheme: dark) { .pass { background: #12391f; color: #7ee2a3; } .fail { background: #47121f; color: #ff9db3; } }
+details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.muted { color: var(--muted); font-size: .9rem; }
 footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 0 1rem 2rem; }
 </style>
 </head>
@@ -56,7 +71,7 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 0 1
 <header class="hero"><div class="hero-inner">
 <p class="eyebrow">AI + tech daily digest</p>
 <h1>Every digest, newest first</h1>
-<p>A fresh briefing on AI and tech every morning.</p>
+<p>A fresh briefing on AI and tech every morning. · <a href="evals/">Eval report</a> · <a href="https://github.com/PRIYANKA-SELVAM/news-digest-agent/blob/main/RESPONSIBLE_AI.md">Responsible AI</a></p>
 </div></header>
 <main>
 <ul class="days">
