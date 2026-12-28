@@ -81,6 +81,7 @@ class DecisionTests(unittest.TestCase):
         open_url.return_value = BytesIO(json.dumps(response).encode())
         result = digest.make_digest(self.stories, ["AI"], NOW, "test-key")
         self.assertIn("<h2>AI releases</h2>", result)
+        self.assertIn("AI-generated summaries may contain errors", result)
         self.assertIn("<h3>Model release</h3>\n<p>A model was released It can run on a laptop</p>", result)
         self.assertIn('<a class="read" href="https://example.com/model"', result)
         self.assertNotIn("Newest", result)

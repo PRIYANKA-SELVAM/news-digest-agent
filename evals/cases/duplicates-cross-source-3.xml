@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Circuit News</title><link>https://circuit-news.example/</link><description>Synthetic eval feed</description>
+<item><title>Corvid AI's newest model triples context window</title><link>https://circuit.example/corvid-ai-new-model</link><pubDate>Sat, 19 Dec 2026 17:00:00 GMT</pubDate><description>Corvid AI's third-generation model triples the context length of its predecessor to 2 million tokens.</description></item>
+<item><title>Game studio uses generative AI for level design</title><link>https://circuit.example/game-ai</link><pubDate>Sat, 19 Dec 2026 18:00:00 GMT</pubDate><description>A game studio said generative tools now draft early level layouts that designers then edit.</description></item>
+</channel></rss>

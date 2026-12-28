@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>ByteDaily</title><link>https://bytedaily.example/</link><description>Synthetic eval feed</description>
+<item><title>Corvid-3 is here: 2M-token context arrives</title><link>https://bytedaily.example/corvid3-launch</link><pubDate>Sat, 19 Dec 2026 14:00:00 GMT</pubDate><description>The new Corvid-3 model from Corvid AI accepts up to 2 million tokens of input.</description></item>
+<item><title>Wearable startup adds AI health coach</title><link>https://bytedaily.example/health-coach</link><pubDate>Sat, 19 Dec 2026 16:00:00 GMT</pubDate><description>Pulse Band's app now offers an AI coach that explains sleep and heart data.</description></item>
+</channel></rss>

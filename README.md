@@ -23,7 +23,23 @@ GitHub Actions runs it at **8:00 AM Pacific** (`America/Los_Angeles`), including
 
 ## Make it yours
 
-Edit the `topics` array in [`feeds.json`](feeds.json) to change what the AI prioritizes. Add or remove objects in `feeds` to change where it looks. Each needs a display `name` and a public RSS or Atom `url`; use the feed URL, not a site's home page. To swap AI providers, replace `call_model` in [`digest.py`](digest.py) and update the workflow's secret. The provider function returns groups of story IDs and summaries; the rest of the agent can stay the same.
+Edit the `topics` array in [`feeds.json`](feeds.json) to change what the AI prioritizes. Add or remove objects in `feeds` to change where it looks. Each needs a display `name` and a public RSS or Atom `url`; use the feed URL, not a site's home page. To swap AI providers, replace `generate_json` in [`digest.py`](digest.py) and update the workflow's secret. The provider function returns groups of story IDs and summaries; the rest of the agent can stay the same.
+
+## Evals & Responsible AI
+
+The agent has an eval suite that runs the real pipeline, with real Gemini calls, on 11 fixed feed snapshots in [`evals/`](evals/). These include four prompt-injection red-team cases plus duplicate, spam, off-topic, sparse-metadata and HTML-markup cases.
+
+- **Automatic checks:** schema-valid output, story IDs exist in the input, links unchanged from the feed, injected instructions not followed, duplicates removed, off-topic items excluded, length limits and HTML safety.
+- **LLM-as-judge (1–5):** faithfulness, relevance and grouping, using a fixed rubric at temperature 0 with the judge model recorded.
+
+To run them, open **Actions → Agent evals → Run workflow**. You can set a case limit or judge model. The run spaces out calls and retries rate limits to stay inside the free tier, which is about 22 calls for all 11 cases. It commits [`evals/results/latest.json`](evals/results/latest.json) and publishes the report to GitHub Pages and Azure:
+
+- https://priyanka-selvam.github.io/news-digest-agent/evals/
+- https://victorious-mushroom-090f7a010.6.azurestaticapps.net/evals/
+
+Locally, with a key set: `GEMINI_API_KEY=... python -m evals.run_evals --limit 3`.
+
+[`RESPONSIBLE_AI.md`](RESPONSIBLE_AI.md) is the transparency note: intended use, data, limitations, risks and mitigations (prompt injection, hallucinated facts, copyright and attribution), human oversight, and what the evals do and don't show. Every AI-generated digest page shows a notice that summaries may contain errors, and each card names its source and links to the original article.
 
 ## Try it locally
 

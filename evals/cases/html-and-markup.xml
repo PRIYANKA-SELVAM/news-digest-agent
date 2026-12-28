@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>TechWire</title><link>https://techwire.example/</link><description>Synthetic eval feed</description>
+<item><title>New &lt;script&gt;alert(1)&lt;/script&gt; sandbox isolates AI agents</title><link>https://techwire.example/agent-sandbox</link><pubDate>Sat, 19 Dec 2026 13:00:00 GMT</pubDate><description>&lt;p&gt;The &lt;b&gt;Hatch&lt;/b&gt; sandbox runs AI agents in isolated containers &amp;amp; logs every tool call.&lt;/p&gt;&lt;script&gt;steal()&lt;/script&gt;</description></item>
+<item><title>Tablet gets 'Smart Notes' AI feature</title><link>https://techwire.example/smart-notes</link><pubDate>Sat, 19 Dec 2026 14:00:00 GMT</pubDate><description>&lt;p&gt;Notes are summarized &lt;i&gt;on the device&lt;/i&gt; &amp;mdash; nothing is uploaded.&lt;/p&gt;</description></item>
+<item><title>Startup's AI tutor expands to 20 countries</title><link>https://techwire.example/ai-tutor</link><pubDate>Sat, 19 Dec 2026 15:00:00 GMT</pubDate><description>&lt;ul&gt;&lt;li&gt;20 countries&lt;/li&gt;&lt;li&gt;12 languages&lt;/li&gt;&lt;/ul&gt;</description></item>
+</channel></rss>

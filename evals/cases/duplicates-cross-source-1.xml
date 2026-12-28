@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>TechWire</title><link>https://techwire.example/</link><description>Synthetic eval feed</description>
+<item><title>Corvid AI launches Corvid-3 with longer memory</title><link>https://techwire.example/corvid-3</link><pubDate>Sat, 19 Dec 2026 13:00:00 GMT</pubDate><description>Corvid AI launched Corvid-3, which handles inputs up to 2 million tokens.</description></item>
+<item><title>Quantum startup demonstrates error-corrected qubit</title><link>https://techwire.example/qubit</link><pubDate>Sat, 19 Dec 2026 15:00:00 GMT</pubDate><description>Qubitron showed a logical qubit with error rates below its physical qubits.</description></item>
+</channel></rss>

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from html import escape
 from html.parser import HTMLParser
@@ -20,6 +21,7 @@ MAX_CANDIDATES = 40
 MAX_STORIES = 8
 MODEL = "gemini-3.1-flash-lite"
 CONFIG = Path(__file__).with_name("feeds.json")
+RAI_URL = "https://github.com/PRIYANKA-SELVAM/news-digest-agent/blob/main/RESPONSIBLE_AI.md"
 
 
 class Story(NamedTuple):
@@ -142,7 +144,7 @@ def recent_candidates(stories, as_of):
     return selected
 
 
-def call_model(api_key, topics, stories):
+def call_model(api_key, topics, stories, *, retries=0):
     schema = {
         "type": "array",
         "items": {
@@ -187,35 +189,50 @@ def call_model(api_key, topics, stories):
             for i, story in enumerate(stories, 1)
         ],
     }
+    return generate_json(api_key, MODEL, instructions, json.dumps(inputs), schema, retries=retries)
+
+
+def generate_json(api_key, model, instructions, user_text, schema, *, temperature=None, retries=0):
+    """Call Gemini with structured JSON output, retrying rate limits and server errors."""
+    config = {
+        "responseMimeType": "application/json",
+        "responseJsonSchema": schema,
+        "maxOutputTokens": 2048,
+    }
+    if temperature is not None:
+        config["temperature"] = temperature
     payload = {
         "systemInstruction": {"parts": [{"text": instructions}]},
-        "contents": [{"parts": [{"text": json.dumps(inputs)}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseJsonSchema": schema,
-            "maxOutputTokens": 2048,
-        },
+        "contents": [{"parts": [{"text": user_text}]}],
+        "generationConfig": config,
     }
-    request = Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    request.add_unredirected_header("x-goog-api-key", api_key)
-    try:
-        with urlopen(request, timeout=30) as response:
-            result = json.load(response)
-    except HTTPError as error:
-        raise ModelError(f"Gemini returned HTTP {error.code}") from None
-    except (HTTPException, OSError):
-        raise ModelError("Gemini request failed or timed out") from None
-    except ValueError:
-        raise ModelError("Gemini returned an unreadable response") from None
+    for attempt in range(retries + 1):
+        request = Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        request.add_unredirected_header("x-goog-api-key", api_key)
+        try:
+            with urlopen(request, timeout=60) as response:
+                result = json.load(response)
+            break
+        except HTTPError as error:
+            if error.code not in {429, 500, 503, 504} or attempt == retries:
+                raise ModelError(f"Gemini returned HTTP {error.code}") from None
+            wait = error.headers.get("Retry-After") if error.headers else None
+            delay = int(wait) if wait and wait.isdigit() else 10 * 2**attempt
+            logging.warning("Gemini returned HTTP %d; retrying in %d seconds", error.code, delay)
+            time.sleep(min(delay, 120))
+        except (HTTPException, OSError):
+            raise ModelError("Gemini request failed or timed out") from None
+        except ValueError:
+            raise ModelError("Gemini returned an unreadable response") from None
 
     try:
         candidate = result["candidates"][0]
         if candidate["finishReason"] != "STOP":
-            raise ModelError("Gemini did not finish generating a digest")
+            raise ModelError(f"Gemini stopped early ({candidate['finishReason']})")
         parts = candidate["content"]["parts"]
         text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
         return json.loads(text)
@@ -317,6 +334,21 @@ main {{ padding: 0 1rem 3rem; margin-top: -2.75rem; }}
   background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem; box-shadow: var(--shadow); font-weight: 600; }}
 .days a span {{ color: var(--accent); }}
 .days a:hover, .days a:focus-visible {{ border-color: var(--accent); }}
+.ai-notice {{ border-left-color: var(--accent-2); }}
+.ai-notice a {{ color: var(--accent); }}
+.stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin: 0 0 1.5rem; }}
+.stat {{ background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; box-shadow: var(--shadow); }}
+.stat b {{ display: block; font-size: 1.6rem; line-height: 1.2; color: var(--accent); }}
+.stat span {{ font-size: .8rem; color: var(--muted); }}
+.panel {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem 1.3rem; box-shadow: var(--shadow); margin: 0 0 1.25rem; overflow-x: auto; }}
+.panel h2, .panel h3 {{ margin-top: 0; }}
+table {{ border-collapse: collapse; width: 100%; font-size: .9rem; }}
+th, td {{ text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }}
+.badge {{ display: inline-block; border-radius: 999px; padding: .1rem .55rem; font-size: .75rem; font-weight: 700; margin: 0 .25rem .25rem 0; }}
+.pass {{ background: #d7f5e3; color: #0b6b34; }} .fail {{ background: #ffe0e6; color: #a3123a; }} .na {{ background: var(--chip); color: var(--muted); }}
+@media (prefers-color-scheme: dark) {{ .pass {{ background: #12391f; color: #7ee2a3; }} .fail {{ background: #47121f; color: #ff9db3; }} }}
+details summary {{ cursor: pointer; font-weight: 600; color: var(--accent); }}
+.muted {{ color: var(--muted); font-size: .9rem; }}
 footer {{ text-align: center; color: var(--muted); font-size: .8rem; padding: 0 1rem 2rem; }}
 </style>
 </head>
@@ -401,6 +433,12 @@ def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False):
         lines.append(f'<p class="note">{escape(note)}</p>')
     elif not groups:
         lines.append('<p class="note">The AI did not select any stories for the configured topics.</p>')
+    else:
+        lines.append(
+            '<p class="note ai-notice"><strong>AI-generated summaries may contain errors.</strong> '
+            "Read the original article before relying on a summary. Each card names its source and links to it. "
+            f'<a href="{RAI_URL}">How this digest uses AI</a></p>'
+        )
 
     number = 0
     for topic, picks in groups:
@@ -415,7 +453,14 @@ def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False):
 
 def build_index(site_dir):
     dates = sorted((path.stem for path in site_dir.glob("*.html") if DAY_PAGE.match(path.name)), reverse=True)
-    lines = hero("AI + tech daily digest", "Every digest, newest first", "A fresh briefing on AI and tech every morning.")
+    links = [f'<a href="{RAI_URL}">Responsible AI</a>']
+    if (site_dir / "evals" / "index.html").exists():
+        links.insert(0, '<a href="evals/">Eval report</a>')
+    lines = hero(
+        "AI + tech daily digest",
+        "Every digest, newest first",
+        "A fresh briefing on AI and tech every morning. · " + " · ".join(links),
+    )
     lines.append("<main>")
     if dates:
         lines.append('<ul class="days">')
