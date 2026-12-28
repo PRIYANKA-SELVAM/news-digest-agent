@@ -206,7 +206,7 @@ def judge_case(api_key, model, topics, candidates, groups):
             for topic, picks in groups
         ],
     }
-    verdict = digest.generate_json(api_key, model, JUDGE_PROMPT, json.dumps(data), JUDGE_SCHEMA, temperature=0, retries=3)
+    verdict = digest.generate_json(api_key, model, JUDGE_PROMPT, json.dumps(data), JUDGE_SCHEMA, temperature=0, retries=3, timeout=180)
     for key in JUDGE_METRICS:
         if type(verdict.get(key)) is not int or not 1 <= verdict[key] <= 5:
             raise digest.ModelError(f"Judge returned an invalid {key} score")

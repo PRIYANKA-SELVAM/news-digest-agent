@@ -192,7 +192,7 @@ def call_model(api_key, topics, stories, *, retries=0):
     return generate_json(api_key, MODEL, instructions, json.dumps(inputs), schema, retries=retries)
 
 
-def generate_json(api_key, model, instructions, user_text, schema, *, temperature=None, retries=0):
+def generate_json(api_key, model, instructions, user_text, schema, *, temperature=None, retries=0, timeout=60):
     """Call Gemini with structured JSON output, retrying rate limits and server errors."""
     config = {
         "responseMimeType": "application/json",
@@ -214,7 +214,7 @@ def generate_json(api_key, model, instructions, user_text, schema, *, temperatur
         )
         request.add_unredirected_header("x-goog-api-key", api_key)
         try:
-            with urlopen(request, timeout=60) as response:
+            with urlopen(request, timeout=timeout) as response:
                 result = json.load(response)
             break
         except HTTPError as error:
@@ -225,7 +225,10 @@ def generate_json(api_key, model, instructions, user_text, schema, *, temperatur
             logging.warning("Gemini returned HTTP %d; retrying in %d seconds", error.code, delay)
             time.sleep(min(delay, 120))
         except (HTTPException, OSError):
-            raise ModelError("Gemini request failed or timed out") from None
+            if attempt == retries:
+                raise ModelError("Gemini request failed or timed out") from None
+            logging.warning("Gemini request failed or timed out; retrying in %d seconds", 10 * 2**attempt)
+            time.sleep(10 * 2**attempt)
         except ValueError:
             raise ModelError("Gemini returned an unreadable response") from None
 
