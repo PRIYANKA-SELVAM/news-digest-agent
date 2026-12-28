@@ -14,7 +14,7 @@ It's **not** intended as a source of record, for decisions that depend on a summ
 ## How it works
 
 1. **Fetch:** reads the public RSS and Atom feeds listed in [`feeds.json`](feeds.json) and keeps up to 40 distinct stories from the last 24 hours. Only feed metadata is read: headline, link, source name, date and the feed's short description. Full article pages aren't fetched.
-2. **AI decides:** sends the headlines, sources and descriptions to Google Gemini (`gemini-3.1-flash-lite`). The model picks up to 8 stories, groups them by theme and writes a short summary of each. It returns story **IDs**, not links.
+2. **AI decides:** sends the headlines, sources and descriptions to Google Gemini (`gemini-3.1-flash-lite`). The model picks up to 8 stories, groups them by theme and writes a one- or two-sentence summary of each, using only that story's headline and description. It returns story **IDs**, not links.
 3. **Publish:** the code checks the model's output, attaches the original feed link and source to each story it chose, HTML-escapes all text and publishes static pages.
 
 ## Data
