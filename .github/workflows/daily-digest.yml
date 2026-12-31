@@ -2,7 +2,11 @@ name: Daily news digest
 
 on:
   schedule:
-    - cron: '0 8 * * *'
+    # GitHub often delays scheduled runs, especially on the hour, so start just before 8 AM.
+    - cron: '47 7 * * *'
+      timezone: 'America/Los_Angeles'
+    # Backup run. It exits early if today's page was already published.
+    - cron: '23 9 * * *'
       timezone: 'America/Los_Angeles'
   workflow_dispatch:
 
@@ -17,32 +21,53 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.repository.default_branch }}
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Install and test
-        run: |
-          python -m pip install -r requirements.txt
-          python -m unittest
-      - name: Get the original run timestamp
+      - name: Work out today's digest date
         id: run-time
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           timestamp="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
-          printf 'timestamp=%s\n' "$timestamp" >> "$GITHUB_OUTPUT"
+          day="$(TZ=America/Los_Angeles date -d "$timestamp" +%F)"
+          printf 'timestamp=%s\nday=%s\n' "$timestamp" "$day" >> "$GITHUB_OUTPUT"
+          echo "Run created at $timestamp; digest date (Pacific) is $day."
+      - name: Skip if today's digest is already published
+        id: check
+        env:
+          DAY: ${{ steps.run-time.outputs.day }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "schedule" ] && [ -f "site/$DAY.html" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::site/$DAY.html is already published; skipping this scheduled run."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v6
+        if: steps.check.outputs.skip != 'true'
+        with:
+          python-version: '3.12'
+      - name: Install and test
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          python -m pip install -r requirements.txt
+          python -m unittest
       - name: Generate the web pages
+        if: steps.check.outputs.skip != 'true'
         env:
           AS_OF: ${{ steps.run-time.outputs.timestamp }}
+          DAY: ${{ steps.run-time.outputs.day }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python digest.py --as-of "$AS_OF"
+        run: python digest.py --as-of "$AS_OF" --date "$DAY"
       - name: Save the pages in the repository if they changed
+        if: steps.check.outputs.skip != 'true'
         env:
-          AS_OF: ${{ steps.run-time.outputs.timestamp }}
+          DAY: ${{ steps.run-time.outputs.day }}
         run: |
           git add -- site
           if git diff --cached --quiet; then
@@ -51,12 +76,13 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Publish news digest for ${AS_OF%%T*}"
+          git commit -m "Publish news digest for $DAY"
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
 
   publish:
     needs: digest
+    if: needs.digest.outputs.skip != 'true'
     permissions:
       contents: read
       pages: write

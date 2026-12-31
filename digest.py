@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from html import escape
 from html.parser import HTMLParser
 from http.client import HTTPException
@@ -408,11 +408,12 @@ def story_card(number, story, summary):
     ])
 
 
-def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False):
-    title = f"News digest - {as_of.date()}"
+def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False, day=None):
+    day = day or as_of.date()
+    title = f"News digest - {day}"
     lines = hero(
         "AI + tech daily digest",
-        long_date(as_of),
+        long_date(day),
         f'{len(stories)} fresh stories scanned · <a href="index.html">Past digests</a>',
     )
     lines.append("<main>")
@@ -483,6 +484,7 @@ def main():
     parser = argparse.ArgumentParser(description="Generate a daily AI and tech news digest.")
     parser.add_argument("--dry-run", action="store_true", help="Print the page without writing files or calling AI.")
     parser.add_argument("--as-of", help="Override the cutoff with a UTC ISO 8601 timestamp.")
+    parser.add_argument("--date", help="Date (YYYY-MM-DD) for the page heading and filename. Defaults to the --as-of UTC date.")
     args = parser.parse_args()
     try:
         as_of = datetime.now(timezone.utc)
@@ -490,17 +492,18 @@ def main():
             as_of = datetime.fromisoformat(args.as_of.replace("Z", "+00:00"))
             if as_of.utcoffset() != timedelta(0):
                 raise ValueError("--as-of must include the UTC offset")
+        day = date.fromisoformat(args.date) if args.date else as_of.date()
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         stories = recent_candidates(fetch_feeds(config["feeds"]), as_of)
         body = make_digest(
-            stories, config["topics"], as_of, os.environ.get("GEMINI_API_KEY"), dry_run=args.dry_run
+            stories, config["topics"], as_of, os.environ.get("GEMINI_API_KEY"), dry_run=args.dry_run, day=day
         )
         if args.dry_run:
             print(body, end="")
         else:
             site = Path("site")
             site.mkdir(exist_ok=True)
-            output = site / f"{as_of.date()}.html"
+            output = site / f"{day}.html"
             output.write_text(body, encoding="utf-8")
             (site / "index.html").write_text(build_index(site), encoding="utf-8")
             print(f"Wrote {output} and {site / 'index.html'}")

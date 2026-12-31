@@ -172,6 +172,13 @@ class PageTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", result)
         self.assertIn("Says &quot;hi&quot; &amp; leaves", result)
 
+    def test_page_uses_explicit_digest_date(self):
+        stories = [story("Chip", 1, "https://example.com/chip")]
+        with self.assertLogs(level="WARNING"):
+            result = digest.make_digest(stories, ["AI"], NOW, day=datetime(2026, 12, 25).date())
+        self.assertIn("<title>News digest - 2026-12-25</title>", result)
+        self.assertIn("Friday, December 25, 2026", result)
+
     def test_index_lists_dated_pages_newest_first(self):
         with tempfile.TemporaryDirectory() as folder:
             site = Path(folder)

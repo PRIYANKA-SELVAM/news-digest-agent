@@ -5,13 +5,15 @@ A small Python agent that reads public AI and tech news feeds and publishes a da
 - GitHub Pages: **https://priyanka-selvam.github.io/news-digest-agent/**
 - Azure Static Web Apps: **https://victorious-mushroom-090f7a010.6.azurestaticapps.net/**
 
-GitHub Actions runs it at **8:00 AM Pacific** (`America/Los_Angeles`), including through daylight saving changes. GitHub may delay the start during busy periods. Nothing needs to run on your Mac.
+GitHub Actions runs it every morning at **7:47 AM Pacific** (`America/Los_Angeles`), aiming to have the digest ready by 8 AM, including through daylight saving changes. Nothing needs to run on your Mac.
+
+GitHub doesn't guarantee start times for scheduled workflows: runs can start late, sometimes by hours, and can occasionally be dropped when GitHub is busy. Times on the hour are the busiest, so the schedule avoids them. A **backup run at 9:23 AM Pacific** checks whether today's page already exists. If it does, the backup stops before calling Gemini or making a commit; if not, it publishes the digest. To publish right away, open **Actions → Daily news digest → Run workflow**. Manual runs always regenerate today's page, even if it already exists.
 
 ## How it works
 
 1. **Fetch:** Read the public RSS and Atom feeds in [`feeds.json`](feeds.json). Keep up to 40 distinct stories from the last 24 hours. The agent reads feed metadata, not full article pages.
 2. **AI decides:** Send headlines and short feed excerpts to Gemini. It chooses up to eight stories, groups them by theme, and writes one or two short sentences for each, using only facts from that story's headline and description. The code checks the model's picks and uses the original feed links. If the key is missing or the model fails, the page says so and shows the newest stories instead, each with the first one or two sentences of the feed's own description.
-3. **Publish:** The agent writes today's page to `site/YYYY-MM-DD.html` and rebuilds `site/index.html`, which links to every past digest. GitHub Actions commits the `site/` folder to the default branch so the history is kept, then publishes it with GitHub Pages and uploads the same folder to Azure Static Web Apps. The filename uses the workflow run's original UTC date, so retrying a run updates the same page. Each story appears as a card: the headline, a short summary, and a **Read full article →** link to the original, so you can skim the list and click only what interests you. The pages follow your device's light or dark mode, work on phones, and use no external scripts. All feed and AI text is HTML-escaped before it goes on the page.
+3. **Publish:** The agent writes today's page to `site/YYYY-MM-DD.html` and rebuilds `site/index.html`, which links to every past digest. GitHub Actions commits the `site/` folder to the default branch so the history is kept, then publishes it with GitHub Pages and uploads the same folder to Azure Static Web Apps. The filename is the run's start date in Pacific time, the same date the backup run checks, so retrying a run updates the same page. Each story appears as a card: the headline, a short summary, and a **Read full article →** link to the original, so you can skim the list and click only what interests you. The pages follow your device's light or dark mode, work on phones, and use no external scripts. All feed and AI text is HTML-escaped before it goes on the page.
 
 ## Turn it on
 
