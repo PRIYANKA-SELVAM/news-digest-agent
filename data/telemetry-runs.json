@@ -114,6 +114,121 @@
      }
     }
    ]
+  },
+  {
+   "trace_id": "b6e50fc25b204a9b20340dfb96c4801b",
+   "start": "2027-01-01T21:50:02.521+00:00",
+   "trigger": "schedule",
+   "digest_date": "2027-01-01",
+   "status": "UNSET",
+   "duration_ms": 1446.8,
+   "steps_ms": {
+    "feeds.fetch": 364.3,
+    "agent.decide": 1080.2,
+    "output.validate": 0.0,
+    "site.publish": 1.8
+   },
+   "model": "gemini-3.1-flash-lite",
+   "model_calls": 1,
+   "model_latency_ms": 1080.0,
+   "input_tokens": 1001,
+   "output_tokens": 373,
+   "cost_paid_list_usd": 0.00081,
+   "retries": 0,
+   "candidates": 7,
+   "stories_selected": 5,
+   "feeds_ok": 3,
+   "feeds_total": 3,
+   "fallback": false,
+   "fallback_reason": null,
+   "error": null,
+   "azure_export": false,
+   "spans": [
+    {
+     "name": "feeds.fetch",
+     "span_id": "0c66c39a1e41c302",
+     "parent_id": "aaa2f0c9e027b995",
+     "start": "2027-01-01T21:50:02.522+00:00",
+     "duration_ms": 364.3,
+     "status": "UNSET",
+     "attributes": {
+      "digest.feeds.total": 3,
+      "digest.feeds.ok": 3,
+      "digest.stories.fetched": 50,
+      "digest.candidates": 7
+     }
+    },
+    {
+     "name": "generate_content gemini-3.1-flash-lite",
+     "span_id": "a044df6ee2366926",
+     "parent_id": "d60a96fb7fdeab81",
+     "start": "2027-01-01T21:50:02.886+00:00",
+     "duration_ms": 1080.0,
+     "status": "UNSET",
+     "attributes": {
+      "gen_ai.operation.name": "generate_content",
+      "gen_ai.provider.name": "gcp.gemini",
+      "gen_ai.request.model": "gemini-3.1-flash-lite",
+      "gen_ai.request.max_tokens": 2048,
+      "digest.purpose": "digest",
+      "digest.prompt.chars": 3909,
+      "digest.retries": 0,
+      "gen_ai.response.finish_reasons": [
+       "STOP"
+      ],
+      "gen_ai.usage.input_tokens": 1001,
+      "gen_ai.usage.output_tokens": 373,
+      "digest.cost.free_tier_usd": 0.0,
+      "digest.cost.paid_list_usd": 0.00080975
+     }
+    },
+    {
+     "name": "output.validate",
+     "span_id": "e69ba5490aa29e17",
+     "parent_id": "d60a96fb7fdeab81",
+     "start": "2027-01-01T21:50:03.966+00:00",
+     "duration_ms": 0.0,
+     "status": "UNSET",
+     "attributes": {
+      "digest.groups": 2
+     }
+    },
+    {
+     "name": "agent.decide",
+     "span_id": "d60a96fb7fdeab81",
+     "parent_id": "aaa2f0c9e027b995",
+     "start": "2027-01-01T21:50:02.886+00:00",
+     "duration_ms": 1080.2,
+     "status": "UNSET",
+     "attributes": {
+      "digest.candidates": 7
+     }
+    },
+    {
+     "name": "site.publish",
+     "span_id": "202305c0bc856d39",
+     "parent_id": "aaa2f0c9e027b995",
+     "start": "2027-01-01T21:50:03.966+00:00",
+     "duration_ms": 1.8,
+     "status": "UNSET",
+     "attributes": {}
+    },
+    {
+     "name": "digest.run",
+     "span_id": "aaa2f0c9e027b995",
+     "parent_id": null,
+     "start": "2027-01-01T21:50:02.521+00:00",
+     "duration_ms": 1446.8,
+     "status": "UNSET",
+     "attributes": {
+      "digest.trigger": "schedule",
+      "digest.date": "2027-01-01",
+      "digest.candidates": 7,
+      "digest.fallback.used": false,
+      "digest.stories_selected": 5
+     }
+    }
+   ]
   }
  ]
 }
