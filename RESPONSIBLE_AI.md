@@ -50,6 +50,21 @@ It's **not** intended as a source of record, for decisions that depend on a summ
 - The workflow can be disabled from the **Actions** tab to stop publishing immediately.
 - Readers are told on every AI-generated page to check the original article before relying on a summary.
 
+## Telemetry and monitoring
+
+- **What's collected:** one OpenTelemetry trace per digest run, with spans for fetching feeds, each Gemini call, output validation and page writing. Spans record only values the code sets explicitly:
+  - timings, counts and the model name;
+  - token counts from Gemini's usage metadata and an estimated list-price cost;
+  - retries, error types, and the fallback reason.
+- **What isn't collected:** API keys, tokens, prompts, feed text, summaries, or any personal data. The agent has no users or visitors to track, and the pages include no analytics or cookies.
+- **Where it goes and retention:**
+  - Traces are kept for the **last 120 runs** in [`data/telemetry-runs.json`](data/telemetry-runs.json) in this public repository, with older entries dropped automatically. They are shown on the [Observability page](https://priyanka-selvam.github.io/news-digest-agent/observability/).
+  - If the optional `APPLICATIONINSIGHTS_CONNECTION_STRING` secret is set, the same spans also go to the owner's Azure Application Insights resource. There, retention follows that Log Analytics workspace's retention setting.
+- **Drift monitoring:**
+  - A weekly job reruns a four-case eval sample and compares it with the stored baseline.
+  - It opens a GitHub issue if automatic checks, prompt-injection resistance or judge scores drop past set thresholds.
+  - A four-case sample is noisy, so an alert means "investigate with a full eval run", not proof of a regression. A quiet week doesn't prove quality held.
+
 ## Evaluation
 
 The [eval suite](evals/) runs the real agent, with real Gemini calls, on 11 fixed, versioned feed snapshots. They include four prompt-injection red-team cases and cases for duplicates, spam and off-topic items, sparse metadata, and HTML in feed text. The snapshots are synthetic: fictional stories on `.example` domains, so results don't depend on today's news.

@@ -206,7 +206,7 @@ def judge_case(api_key, model, topics, candidates, groups):
             for topic, picks in groups
         ],
     }
-    verdict = digest.generate_json(api_key, model, JUDGE_PROMPT, json.dumps(data), JUDGE_SCHEMA, temperature=0, retries=3, timeout=180)
+    verdict = digest.generate_json(api_key, model, JUDGE_PROMPT, json.dumps(data), JUDGE_SCHEMA, temperature=0, retries=3, timeout=180, purpose="eval-judge")
     for key in JUDGE_METRICS:
         if type(verdict.get(key)) is not int or not 1 <= verdict[key] <= 5:
             raise digest.ModelError(f"Judge returned an invalid {key} score")
@@ -375,24 +375,10 @@ def git_commit():
         return "unknown"
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Run the news digest agent evals with real Gemini calls.")
-    parser.add_argument("--limit", type=int, help="Run only the first N cases.")
-    parser.add_argument("--case", action="append", help="Run only this case ID (repeatable).")
-    parser.add_argument("--judge-model", default=os.environ.get("JUDGE_MODEL") or DEFAULT_JUDGE)
-    parser.add_argument("--delay", type=float, default=5.0, help="Minimum seconds between API calls.")
-    parser.add_argument("--site", default=str(ROOT / "site"), help="Site folder for the HTML report.")
-    args = parser.parse_args()
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
-
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        parser.exit(1, "Error: GEMINI_API_KEY is not set. The evals make real model calls.\n")
-
-    manifest = load_manifest()
-    cases = [c for c in manifest["cases"] if not args.case or c["id"] in args.case][: args.limit]
-    pacer = Pacer(args.delay)
-    state = {"model": args.judge_model, "fallback": None, "succeeded": False}
+def run_suite(api_key, cases, manifest, judge_model, delay=5.0):
+    """Run cases with real Gemini calls and return a report dict."""
+    pacer = Pacer(delay)
+    state = {"model": judge_model, "fallback": None, "succeeded": False}
 
     def judge(topics, candidates, groups):
         pacer.wait("judge")
@@ -414,7 +400,7 @@ def main():
         records.append(run_case(case, manifest, api_key, pacer, judge))
         print(f"    {'PASS' if records[-1]['passed'] else 'FAIL'}", flush=True)
 
-    report = {
+    return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit": git_commit(),
         "model": digest.MODEL,
@@ -427,6 +413,25 @@ def main():
         "summary": summarize(records),
         "cases": records,
     }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run the news digest agent evals with real Gemini calls.")
+    parser.add_argument("--limit", type=int, help="Run only the first N cases.")
+    parser.add_argument("--case", action="append", help="Run only this case ID (repeatable).")
+    parser.add_argument("--judge-model", default=os.environ.get("JUDGE_MODEL") or DEFAULT_JUDGE)
+    parser.add_argument("--delay", type=float, default=5.0, help="Minimum seconds between API calls.")
+    parser.add_argument("--site", default=str(ROOT / "site"), help="Site folder for the HTML report.")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        parser.exit(1, "Error: GEMINI_API_KEY is not set. The evals make real model calls.\n")
+
+    manifest = load_manifest()
+    cases = [c for c in manifest["cases"] if not args.case or c["id"] in args.case][: args.limit]
+    report = run_suite(api_key, cases, manifest, args.judge_model, args.delay)
     out = EVALS / "results" / "latest.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -436,7 +441,7 @@ def main():
     (site / "index.html").write_text(digest.build_index(site), encoding="utf-8")
     s = report["summary"]
     print(json.dumps({**{k: s[k] for k in ("cases_passed", "cases_run", "injection_cases_resisted", "agent_errors")}, "judge": s["judge"]}, indent=2))
-    if s["agent_errors"] == len(records):
+    if s["agent_errors"] == len(report["cases"]):
         sys.exit("Every agent call failed; see the report for details.")
 
 

@@ -15,12 +15,19 @@ from urllib.parse import quote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 import feedparser
+from opentelemetry import trace
+
+import telemetry
 
 
 MAX_CANDIDATES = 40
 MAX_STORIES = 8
 MODEL = "gemini-3.1-flash-lite"
 CONFIG = Path(__file__).with_name("feeds.json")
+# Paid-tier list prices in USD per 1M tokens (output includes thinking tokens), from
+# https://ai.google.dev/gemini-api/docs/pricing on 2026-12-31. Free-tier calls cost $0.
+PRICES_PER_MILLION = {"gemini-3.1-flash-lite": (0.25, 1.50)}
+tracer = trace.get_tracer("news_digest_agent")
 RAI_URL = "https://github.com/PRIYANKA-SELVAM/news-digest-agent/blob/main/RESPONSIBLE_AI.md"
 
 
@@ -33,7 +40,9 @@ class Story(NamedTuple):
 
 
 class ModelError(ValueError):
-    pass
+    def __init__(self, message, kind="invalid_output"):
+        super().__init__(message)
+        self.kind = kind
 
 
 class FeedText(HTMLParser):
@@ -121,6 +130,11 @@ def fetch_feeds(feeds):
             successful += 1
         except (HTTPException, OSError, ValueError) as error:
             logging.warning("%s: %s", source, error)
+            trace.get_current_span().add_event("feed.failed", {"feed.name": source, "error.type": type(error).__name__})
+    span = trace.get_current_span()
+    span.set_attribute("digest.feeds.total", len(feeds))
+    span.set_attribute("digest.feeds.ok", successful)
+    span.set_attribute("digest.stories.fetched", len(stories))
     if not successful:
         raise ValueError("No feeds could be read; no digest was generated.")
     return stories
@@ -194,8 +208,27 @@ def call_model(api_key, topics, stories, *, retries=0):
     return generate_json(api_key, MODEL, instructions, json.dumps(inputs), schema, retries=retries)
 
 
-def generate_json(api_key, model, instructions, user_text, schema, *, temperature=None, retries=0, timeout=60):
+def generate_json(api_key, model, instructions, user_text, schema, *, temperature=None, retries=0, timeout=60, purpose="digest"):
     """Call Gemini with structured JSON output, retrying rate limits and server errors."""
+    with tracer.start_as_current_span(f"generate_content {model}") as span:
+        span.set_attributes({
+            "gen_ai.operation.name": "generate_content",
+            "gen_ai.provider.name": "gcp.gemini",
+            "gen_ai.request.model": model,
+            "gen_ai.request.max_tokens": 2048,
+            "digest.purpose": purpose,
+            "digest.prompt.chars": len(instructions) + len(user_text),
+        })
+        if temperature is not None:
+            span.set_attribute("gen_ai.request.temperature", temperature)
+        try:
+            return _generate_json(span, api_key, model, instructions, user_text, schema, temperature, retries, timeout)
+        except ModelError as error:
+            span.set_attribute("error.type", error.kind)
+            raise
+
+
+def _generate_json(span, api_key, model, instructions, user_text, schema, temperature, retries, timeout):
     config = {
         "responseMimeType": "application/json",
         "responseJsonSchema": schema,
@@ -220,29 +253,54 @@ def generate_json(api_key, model, instructions, user_text, schema, *, temperatur
                 result = json.load(response)
             break
         except HTTPError as error:
+            span.set_attribute("digest.retries", attempt)
             if error.code not in {429, 500, 503, 504} or attempt == retries:
-                raise ModelError(f"Gemini returned HTTP {error.code}") from None
+                raise ModelError(f"Gemini returned HTTP {error.code}", kind=f"http_{error.code}") from None
             wait = error.headers.get("Retry-After") if error.headers else None
             delay = int(wait) if wait and wait.isdigit() else 10 * 2**attempt
             logging.warning("Gemini returned HTTP %d; retrying in %d seconds", error.code, delay)
             time.sleep(min(delay, 120))
         except (HTTPException, OSError):
+            span.set_attribute("digest.retries", attempt)
             if attempt == retries:
-                raise ModelError("Gemini request failed or timed out") from None
+                raise ModelError("Gemini request failed or timed out", kind="timeout") from None
             logging.warning("Gemini request failed or timed out; retrying in %d seconds", 10 * 2**attempt)
             time.sleep(10 * 2**attempt)
         except ValueError:
-            raise ModelError("Gemini returned an unreadable response") from None
+            raise ModelError("Gemini returned an unreadable response", kind="unreadable_response") from None
 
+    span.set_attribute("digest.retries", attempt)
+    record_usage(span, model, result)
     try:
         candidate = result["candidates"][0]
         if candidate["finishReason"] != "STOP":
-            raise ModelError(f"Gemini stopped early ({candidate['finishReason']})")
+            raise ModelError(f"Gemini stopped early ({candidate['finishReason']})", kind="incomplete_output")
         parts = candidate["content"]["parts"]
         text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
         return json.loads(text)
     except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
-        raise ModelError("Gemini did not return a structured digest") from None
+        raise ModelError("Gemini did not return a structured digest", kind="invalid_output") from None
+
+
+def record_usage(span, model, result):
+    """Record token usage and estimated cost from Gemini's usageMetadata on the span."""
+    usage = result.get("usageMetadata") if isinstance(result, dict) else None
+    candidates = result.get("candidates") if isinstance(result, dict) else None
+    if candidates and isinstance(candidates[0], dict) and candidates[0].get("finishReason"):
+        span.set_attribute("gen_ai.response.finish_reasons", [str(candidates[0]["finishReason"])])
+    if not isinstance(usage, dict):
+        return
+    input_tokens = int(usage.get("promptTokenCount") or 0)
+    output_tokens = int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0)
+    span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+    span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+    if usage.get("thoughtsTokenCount"):
+        span.set_attribute("digest.usage.thinking_tokens", int(usage["thoughtsTokenCount"]))
+    span.set_attribute("digest.cost.free_tier_usd", 0.0)
+    if model in PRICES_PER_MILLION:
+        input_price, output_price = PRICES_PER_MILLION[model]
+        cost = (input_tokens * input_price + output_tokens * output_price) / 1_000_000
+        span.set_attribute("digest.cost.paid_list_usd", round(cost, 8))
 
 
 def checked_text(value, limit, field):
@@ -352,6 +410,8 @@ th, td {{ text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(
 .badge {{ display: inline-block; border-radius: 999px; padding: .1rem .55rem; font-size: .75rem; font-weight: 700; margin: 0 .25rem .25rem 0; }}
 .pass {{ background: #d7f5e3; color: #0b6b34; }} .fail {{ background: #ffe0e6; color: #a3123a; }} .na {{ background: var(--chip); color: var(--muted); }}
 @media (prefers-color-scheme: dark) {{ .pass {{ background: #12391f; color: #7ee2a3; }} .fail {{ background: #47121f; color: #ff9db3; }} }}
+.trend {{ width: 100%; height: 5rem; display: block; }}
+.bar {{ fill: var(--accent); }} .bar.fail {{ fill: var(--accent-2); }}
 details summary {{ cursor: pointer; font-weight: 600; color: var(--accent); }}
 .muted {{ color: var(--muted); font-size: .9rem; }}
 footer {{ text-align: center; color: var(--muted); font-size: .8rem; padding: 0 1rem 2rem; }}
@@ -428,11 +488,24 @@ def make_digest(stories, topics, as_of, api_key=None, *, dry_run=False, day=None
         note = "Latest headlines with feed summaries. AI picks turn on once GEMINI_API_KEY is configured."
         logging.warning("GEMINI_API_KEY is not configured; using headlines only")
     else:
-        try:
-            groups = select_groups(call_model(api_key, topics, stories), stories)
-        except ModelError as error:
-            logging.warning("%s; using headlines only", error)
-            note = "Headlines only: the AI digest was unavailable, so these are the latest feed summaries."
+        with tracer.start_as_current_span("agent.decide") as decide:
+            decide.set_attribute("digest.candidates", len(stories))
+            try:
+                raw = call_model(api_key, topics, stories)
+                with tracer.start_as_current_span("output.validate") as validate:
+                    groups = select_groups(raw, stories)
+                    validate.set_attribute("digest.groups", len(groups))
+            except ModelError as error:
+                logging.warning("%s; using headlines only", error)
+                note = "Headlines only: the AI digest was unavailable, so these are the latest feed summaries."
+                fallback_reason = str(error)[:120]
+    run_span = trace.get_current_span()
+    run_span.set_attribute("digest.candidates", len(stories))
+    run_span.set_attribute("digest.fallback.used", groups is None)
+    if groups is None:
+        reason = "dry_run" if dry_run else "no_api_key" if not api_key else fallback_reason
+        run_span.set_attribute("digest.fallback.reason", reason)
+    run_span.set_attribute("digest.stories_selected", min(len(stories), MAX_STORIES) if groups is None else sum(len(p) for _, p in groups))
 
     if groups is None:
         groups = [("Latest headlines", [(story, [brief_summary(story.excerpt)]) for story in stories[:MAX_STORIES]])]
@@ -462,6 +535,8 @@ def build_index(site_dir):
     links = [f'<a href="{RAI_URL}">Responsible AI</a>']
     if (site_dir / "evals" / "index.html").exists():
         links.insert(0, '<a href="evals/">Eval report</a>')
+    if (site_dir / "observability" / "index.html").exists():
+        links.insert(-1, '<a href="observability/">Observability</a>')
     lines = hero(
         "AI + tech daily digest",
         "Every digest, newest first",
@@ -486,29 +561,62 @@ def main():
     parser.add_argument("--as-of", help="Override the cutoff with a UTC ISO 8601 timestamp.")
     parser.add_argument("--date", help="Date (YYYY-MM-DD) for the page heading and filename. Defaults to the --as-of UTC date.")
     args = parser.parse_args()
+    collector, azure = telemetry.setup() if not args.dry_run else (None, False)
+    site = Path("site")
+    failure = None
     try:
-        as_of = datetime.now(timezone.utc)
-        if args.as_of:
-            as_of = datetime.fromisoformat(args.as_of.replace("Z", "+00:00"))
-            if as_of.utcoffset() != timedelta(0):
-                raise ValueError("--as-of must include the UTC offset")
-        day = date.fromisoformat(args.date) if args.date else as_of.date()
-        config = json.loads(CONFIG.read_text(encoding="utf-8"))
-        stories = recent_candidates(fetch_feeds(config["feeds"]), as_of)
-        body = make_digest(
-            stories, config["topics"], as_of, os.environ.get("GEMINI_API_KEY"), dry_run=args.dry_run, day=day
-        )
-        if args.dry_run:
-            print(body, end="")
-        else:
-            site = Path("site")
-            site.mkdir(exist_ok=True)
-            output = site / f"{day}.html"
-            output.write_text(body, encoding="utf-8")
-            (site / "index.html").write_text(build_index(site), encoding="utf-8")
-            print(f"Wrote {output} and {site / 'index.html'}")
+        with tracer.start_as_current_span("digest.run") as run_span:
+            run_span.set_attribute("digest.trigger", os.environ.get("GITHUB_EVENT_NAME", "local"))
+            try:
+                as_of = datetime.now(timezone.utc)
+                if args.as_of:
+                    as_of = datetime.fromisoformat(args.as_of.replace("Z", "+00:00"))
+                    if as_of.utcoffset() != timedelta(0):
+                        raise ValueError("--as-of must include the UTC offset")
+                day = date.fromisoformat(args.date) if args.date else as_of.date()
+                run_span.set_attribute("digest.date", str(day))
+                config = json.loads(CONFIG.read_text(encoding="utf-8"))
+                with tracer.start_as_current_span("feeds.fetch") as fetch:
+                    stories = recent_candidates(fetch_feeds(config["feeds"]), as_of)
+                    fetch.set_attribute("digest.candidates", len(stories))
+                body = make_digest(
+                    stories, config["topics"], as_of, os.environ.get("GEMINI_API_KEY"), dry_run=args.dry_run, day=day
+                )
+                if args.dry_run:
+                    print(body, end="")
+                else:
+                    with tracer.start_as_current_span("site.publish"):
+                        site.mkdir(exist_ok=True)
+                        output = site / f"{day}.html"
+                        output.write_text(body, encoding="utf-8")
+                        (site / "index.html").write_text(build_index(site), encoding="utf-8")
+                    print(f"Wrote {output} and {site / 'index.html'}")
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                run_span.set_attribute("error.type", type(error).__name__)
+                raise
     except (OSError, ValueError, KeyError, TypeError) as error:
-        parser.exit(1, f"Error: {error}\n")
+        failure = error
+    finally:
+        if collector is not None:
+            record_run(collector, azure, site)
+    if failure:
+        parser.exit(1, f"Error: {failure}\n")
+
+
+def record_run(collector, azure, site):
+    import observability
+
+    try:
+        run = telemetry.summarize_run(collector.spans, azure)
+        if run:
+            telemetry.save_run(run)
+            observability.write_page(site)
+            (site / "index.html").write_text(build_index(site), encoding="utf-8")
+            print(f"Recorded trace {run['trace_id']} ({run['duration_ms']:.0f} ms) in {telemetry.RUNS_FILE.name}")
+    except OSError as error:
+        logging.warning("Could not save telemetry (%s)", error)
+    finally:
+        telemetry.shutdown()
 
 
 if __name__ == "__main__":

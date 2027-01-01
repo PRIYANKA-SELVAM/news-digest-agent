@@ -54,22 +54,28 @@ jobs:
           python-version: '3.12'
       - name: Install and test
         if: steps.check.outputs.skip != 'true'
+        env:
+          APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
         run: |
           python -m pip install -r requirements.txt
-          python -m unittest
+          if [ -n "$APPLICATIONINSIGHTS_CONNECTION_STRING" ]; then
+            python -m pip install azure-monitor-opentelemetry==1.8.10
+          fi
+          env -u APPLICATIONINSIGHTS_CONNECTION_STRING python -m unittest
       - name: Generate the web pages
         if: steps.check.outputs.skip != 'true'
         env:
           AS_OF: ${{ steps.run-time.outputs.timestamp }}
           DAY: ${{ steps.run-time.outputs.day }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
         run: python digest.py --as-of "$AS_OF" --date "$DAY"
       - name: Save the pages in the repository if they changed
         if: steps.check.outputs.skip != 'true'
         env:
           DAY: ${{ steps.run-time.outputs.day }}
         run: |
-          git add -- site
+          git add -- site data
           if git diff --cached --quiet; then
             echo "The digest is already up to date."
             exit 0

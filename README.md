@@ -43,6 +43,44 @@ Locally, with a key set: `GEMINI_API_KEY=... python -m evals.run_evals --limit 3
 
 [`RESPONSIBLE_AI.md`](RESPONSIBLE_AI.md) is the transparency note: intended use, data, limitations, risks and mitigations (prompt injection, hallucinated facts, copyright and attribution), human oversight, and what the evals do and don't show. Every AI-generated digest page shows a notice that summaries may contain errors, and each card names its source and links to the original article.
 
+## Observability
+
+Each digest run is traced with [OpenTelemetry](https://opentelemetry.io/). It records one span for the whole run, plus spans for fetching feeds, each Gemini call, validating the model's output and writing the pages. Gemini spans record:
+- the model name and latency;
+- input and output tokens from Gemini's usage metadata;
+- retries and the error type, if the call failed;
+- an estimated cost at Google's paid-tier list price. On the free tier the cost is $0.
+
+The run also records whether it fell back to headlines only, and why.
+
+Traces for the last 120 runs are saved in [`data/telemetry-runs.json`](data/telemetry-runs.json) and shown on the **Observability** page: run time, per-step latency, tokens, estimated cost, failures and fallbacks, and trends.
+
+- https://priyanka-selvam.github.io/news-digest-agent/observability/
+- https://victorious-mushroom-090f7a010.6.azurestaticapps.net/observability/
+
+No API keys, prompts, feed text or summaries are recorded. Deploys to GitHub Pages and Azure happen in a later job and aren't part of the traces.
+
+**Quality drift check:** every Monday morning (Pacific), [`drift.yml`](.github/workflows/drift.yml) reruns 4 of the eval cases with real Gemini calls, about 8 calls. It uses the same judge model as the baseline and compares the results with the same cases in the stored baseline, [`evals/results/latest.json`](evals/results/latest.json). It opens a GitHub issue labelled `quality-drift`, or comments on the open one, when either of these happens:
+- the pass rate on the automatic checks falls by 20 points or more, which is one case in four;
+- a prompt-injection check fails;
+- a judge score average falls by 0.75 or more.
+
+If every agent call fails, as in an outage, the check is marked *inconclusive* rather than drift. If the judge model differs from the baseline's, judge scores aren't compared. You can change the thresholds at the top of [`evals/drift.py`](evals/drift.py), and run the check any time from **Actions → Quality drift check**. After you intentionally change the agent, run **Agent evals** again to set a new baseline.
+
+### Optional: send traces to Azure Application Insights
+
+If the repository secret `APPLICATIONINSIGHTS_CONNECTION_STRING` exists, the daily run also exports the same spans to Azure with [`azure-monitor-opentelemetry`](https://pypi.org/project/azure-monitor-opentelemetry/). If the secret is absent, it is skipped quietly. Automatic HTTP, logging and metrics collection are turned off, so only the spans above are sent.
+
+1. In the [Azure portal](https://portal.azure.com), choose **Create a resource → Application Insights → Create**.
+2. Pick your existing subscription and a resource group, for example the one with your Static Web App, and name it `news-digest-agent`. Choose a region near you.
+3. **Workspace details:** accept a new Log Analytics workspace, or pick an existing one. New Application Insights resources are workspace-based. Select **Review + create → Create**.
+4. **Keep it free:** Azure Monitor includes the first **5 GB of log ingestion per month per billing account** at no charge ([pricing](https://azure.microsoft.com/pricing/details/monitor/)). This agent sends a few kilobytes a day. For a workspace-based resource, the effective daily cap is the *lower* of two caps, so set both ([how](https://learn.microsoft.com/azure/azure-monitor/logs/daily-cap)):
+   - Open the **Log Analytics workspace → Usage and estimated costs → Daily cap → On**, and set something like **0.1 GB/day**.
+   - Open the **Application Insights resource → Usage and estimated costs → Daily cap**, and set the same limit.
+5. On the Application Insights **Overview** page, copy the **Connection String**.
+6. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `APPLICATIONINSIGHTS_CONNECTION_STRING`, paste the value and save.
+7. Run **Actions → Daily news digest → Run workflow**. After a few minutes, traces appear in Application Insights under **Transaction search** or **Performance**, as `digest.run`.
+
 ## Try it locally
 
 With Python 3.12 installed, run these commands from the repository:
