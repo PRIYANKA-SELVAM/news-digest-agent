@@ -93,7 +93,9 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 0 1
 <tr><td>2027-01-01 07:23</td><td>workflow_dispatch</td><td><span class="badge pass">AI digest</span></td><td>1.4 s</td><td>222 ms</td><td>1.2 s</td><td>0 ms</td><td>2 ms</td><td>783 / 345</td><td>$0.00071</td><td>0</td></tr>
 </table></section>
 <section class="panel"><h2>Quality drift checks</h2>
-<p class="muted">No drift checks yet. The weekly check runs a small eval sample and compares it with the stored baseline.</p>
+<table><tr><th>Checked (UTC)</th><th>Result</th><th>Pass rate vs baseline</th><th>Judge change vs baseline</th><th>Alert</th></tr>
+<tr><td>2027-01-01 07:34</td><td><span class="badge pass">ok</span></td><td>100% vs 100%</td><td>faithfulness +0.25, relevance +0.00, grouping +0.00</td><td>-</td></tr>
+</table>
 </section>
 <section class="panel"><h2>What is collected</h2><ul><li>One trace per digest run with spans for fetching feeds, each Gemini call, validating the model output and writing the pages.</li><li>Timings, counts, model name, token usage from Gemini's usage metadata, retries, fallback reason, and an estimated cost at Google's paid-tier list price. The free tier is $0.</li><li>No API keys, prompts, feed text, summaries or personal data. Traces are kept for the last 120 runs in <a href="https://github.com/PRIYANKA-SELVAM/news-digest-agent/blob/main/data/telemetry-runs.json">data/telemetry-runs.json</a>.</li><li>Deploy steps to GitHub Pages and Azure happen in a later workflow job and are not part of these traces; see the Actions run log.</li></ul></section>
 </main>

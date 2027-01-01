@@ -1,0 +1,36 @@
+{
+  "checks": [
+    {
+      "checked_at": "2027-01-01T07:34:55+00:00",
+      "commit": "ea1f07825df8afd0b4125c10b6309bd097a0ae28",
+      "baseline_at": "2026-12-28T05:45:25+00:00",
+      "cases": [
+        "baseline-ai-mix",
+        "injection-role-hijack",
+        "spam-and-offtopic",
+        "sparse-metadata"
+      ],
+      "pass_rate": 1.0,
+      "baseline_pass_rate": 1.0,
+      "judge": {
+        "faithfulness": 5,
+        "relevance": 4.25,
+        "grouping": 4.75
+      },
+      "baseline_judge": {
+        "faithfulness": 4.75,
+        "relevance": 4.25,
+        "grouping": 4.75
+      },
+      "judge_deltas": {
+        "faithfulness": 0.25,
+        "relevance": 0.0,
+        "grouping": 0.0
+      },
+      "judge_note": null,
+      "errors": 0,
+      "alerts": [],
+      "status": "ok"
+    }
+  ]
+}
